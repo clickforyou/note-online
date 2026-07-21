@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# สมุดโน้ต (note-online)
 
-## Getting Started
+แอปจดโน้ตออนไลน์ — การ์ดหลายสี, มุมมองรายวัน + ปฏิทิน, ล็อกอินด้วย Supabase Auth
+สร้างด้วย **Next.js 16 (App Router) + React 19 + Tailwind v4 + Supabase**
 
-First, run the development server:
+## ฟีเจอร์
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- เพิ่ม / แก้ไข / ลบ / คัดลอกโน้ต
+- เลือกสีการ์ด 5 สี (เหลือง เขียว ชมพู ฟ้า ม่วง)
+- แสดงเวลา "แก้ไขล่าสุด" แบบไทย
+- มุมมอง **รายวัน** (การ์ด grid) และ **ปฏิทิน** (จัดโน้ตตามวันที่แก้ไข)
+- ล็อกอิน / สมัครสมาชิกด้วยอีเมล + รหัสผ่าน (Supabase Auth)
+- Row Level Security — ผู้ใช้เห็นเฉพาะโน้ตของตัวเอง
+
+## ตั้งค่า (ทำครั้งเดียว)
+
+### 1) ตัวแปรแวดล้อม
+
+คัดลอก `.env.example` เป็น `.env.local` แล้วใส่ค่า (โปรเจกต์นี้ตั้งค่าไว้แล้วใน `.env.local`)
+
+```
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2) สร้างตารางบน Supabase  ⚠️ ต้องทำก่อนใช้งาน
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+เปิด Supabase Dashboard → **SQL Editor** → New query → วางเนื้อหาไฟล์
+[`supabase/schema.sql`](supabase/schema.sql) → **Run**
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 3) (แนะนำ) ปิดยืนยันอีเมลตอนพัฒนา
 
-## Learn More
+Dashboard → **Authentication → Providers → Email** → ปิด *Confirm email*
+เพื่อให้สมัครแล้วเข้าใช้งานได้ทันทีโดยไม่ต้องยืนยันอีเมล
 
-To learn more about Next.js, take a look at the following resources:
+## รัน
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm install
+npm run dev      # http://localhost:3000
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+เปิดเว็บ → สมัครสมาชิก → เริ่มจดโน้ตได้เลย
 
-## Deploy on Vercel
+## โครงสร้าง
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+app/
+  layout.tsx          ฟอนต์ไทย + metadata
+  page.tsx            หน้าหลัก (server) ตรวจ auth + โหลดโน้ต
+  login/page.tsx      หน้า login / สมัครสมาชิก
+components/
+  NoteBoard.tsx       ตัวหลัก: header, สลับมุมมอง, CRUD
+  NewNoteCard.tsx     กล่องเพิ่มโน้ตใหม่
+  NoteCard.tsx        การ์ดโน้ต (แก้ไข/สี/คัดลอก/ลบ)
+  CalendarView.tsx    มุมมองปฏิทิน
+  ColorDots.tsx       ตัวเลือกสี
+lib/
+  supabase/           client / server / proxy (auth)
+  types.ts            Note type + พาเลตต์สี
+  date.ts             ฟอร์แมตวันที่ไทย
+proxy.ts              รีเฟรช session + guard เส้นทาง
+supabase/schema.sql   ตาราง notes + RLS
+```
