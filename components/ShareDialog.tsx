@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Note } from "@/lib/types";
 
 type Recipient = { shareId: string; id: string; email: string };
+type Profile = { id: string; email: string };
 
 type ShareRow = {
   id: string;
@@ -27,6 +28,8 @@ export default function ShareDialog({
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
+  const [suggestions, setSuggestions] = useState<Profile[]>([]);
+  const [activeIdx, setActiveIdx] = useState(-1);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -35,6 +38,34 @@ export default function ShareDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  // Live autocomplete: suggest matching members from the profiles directory.
+  const recipientIds = recipients.map((r) => r.id).join(",");
+  useEffect(() => {
+    const q = email.trim().toLowerCase();
+    if (!q) {
+      setSuggestions([]);
+      setActiveIdx(-1);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("id, email")
+        .ilike("email", `%${q}%`)
+        .limit(8);
+      if (!active) return;
+      const taken = new Set([userId, ...recipientIds.split(",").filter(Boolean)]);
+      setSuggestions(((data as Profile[] | null) ?? []).filter((p) => !taken.has(p.id)));
+      setActiveIdx(-1);
+    }, 180);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [email, recipientIds]);
 
   async function loadRecipients() {
     const { data } = await supabase
@@ -61,35 +92,17 @@ export default function ShareDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function addRecipient(e: React.FormEvent) {
-    e.preventDefault();
-    const target = email.trim().toLowerCase();
-    if (!target || adding) return;
-    setAdding(true);
-
-    // Resolve the email → user id via the profiles directory.
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id, email")
-      .ilike("email", target)
-      .maybeSingle();
-
-    if (!profile) {
-      showToast("ไม่พบผู้ใช้ที่ใช้อีเมลนี้ (ต้องเป็นสมาชิกก่อน)", "error");
-      setAdding(false);
-      return;
-    }
+  async function shareWithProfile(profile: Profile) {
+    if (adding) return;
     if (profile.id === userId) {
       showToast("แชร์ให้ตัวเองไม่ได้", "error");
-      setAdding(false);
       return;
     }
     if (recipients.some((r) => r.id === profile.id)) {
       showToast("แชร์ให้คนนี้อยู่แล้ว", "error");
-      setAdding(false);
       return;
     }
-
+    setAdding(true);
     const { error } = await supabase.from("note_shares").insert({
       note_id: note.id,
       owner_id: userId,
@@ -99,10 +112,47 @@ export default function ShareDialog({
       showToast("แชร์ไม่สำเร็จ: " + error.message, "error");
     } else {
       setEmail("");
+      setSuggestions([]);
       showToast(`แชร์ให้ ${profile.email} แล้ว`, "success");
       await loadRecipients();
     }
     setAdding(false);
+  }
+
+  async function addRecipient(e: React.FormEvent) {
+    e.preventDefault();
+    if (adding) return;
+    // If a suggestion is highlighted, share with it directly.
+    if (activeIdx >= 0 && suggestions[activeIdx]) {
+      await shareWithProfile(suggestions[activeIdx]);
+      return;
+    }
+    const target = email.trim().toLowerCase();
+    if (!target) return;
+
+    // Resolve the typed email → user id via the profiles directory.
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("id, email")
+      .ilike("email", target)
+      .maybeSingle();
+
+    if (!profile) {
+      showToast("ไม่พบผู้ใช้ที่ใช้อีเมลนี้ (ต้องเป็นสมาชิกก่อน)", "error");
+      return;
+    }
+    await shareWithProfile(profile as Profile);
+  }
+
+  function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (suggestions.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIdx((i) => (i + 1) % suggestions.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIdx((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+    }
   }
 
   async function removeRecipient(shareId: string, who: string) {
@@ -148,21 +198,48 @@ export default function ShareDialog({
           </button>
         </div>
 
-        {/* Add by email */}
+        {/* Add by email — with live suggestions from the members directory */}
         <form onSubmit={addRecipient} className="mt-5 flex gap-2">
           <div className="relative flex-1">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
               <MailIcon />
             </span>
             <input
-              type="email"
-              required
+              type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="อีเมลของสมาชิก"
+              onKeyDown={onInputKeyDown}
+              placeholder="พิมพ์อีเมลหรือชื่อสมาชิก..."
               autoComplete="off"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-400/25"
             />
+            {suggestions.length > 0 && (
+              <ul className="absolute left-0 right-0 top-full z-10 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                {suggestions.map((p, i) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => shareWithProfile(p)}
+                      onMouseEnter={() => setActiveIdx(i)}
+                      className={`flex w-full items-center gap-2 px-2.5 py-2 text-left transition ${
+                        i === activeIdx ? "bg-sky-50" : "hover:bg-slate-50"
+                      }`}
+                    >
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[10px] font-semibold uppercase text-sky-700">
+                        {p.email.slice(0, 2)}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
+                        {highlight(p.email, email.trim())}
+                      </span>
+                      <span className="shrink-0 text-[11px] font-medium text-sky-600">
+                        แชร์
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <button
             type="submit"
@@ -219,6 +296,22 @@ export default function ShareDialog({
         </div>
       </div>
     </div>
+  );
+}
+
+/** Bold the part of the email that matches what was typed. */
+function highlight(text: string, q: string) {
+  if (!q) return text;
+  const idx = text.toLowerCase().indexOf(q.toLowerCase());
+  if (idx === -1) return text;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <span className="font-semibold text-slate-900">
+        {text.slice(idx, idx + q.length)}
+      </span>
+      {text.slice(idx + q.length)}
+    </>
   );
 }
 
