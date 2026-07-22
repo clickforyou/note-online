@@ -51,7 +51,9 @@ export default function NoteCard({
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({});
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ url: string; name: string } | null>(
+    null,
+  );
   const [uploading, setUploading] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
@@ -242,7 +244,9 @@ export default function NoteCard({
                 <img
                   src={urls[path]}
                   alt=""
-                  onClick={() => setLightbox(urls[path])}
+                  onClick={() =>
+                    setLightbox({ url: urls[path], name: fileName(path) })
+                  }
                   className="h-full w-full cursor-zoom-in rounded-lg object-cover ring-1 ring-black/5"
                 />
               ) : (
@@ -421,17 +425,32 @@ export default function NoteCard({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={lightbox}
+            src={lightbox.url}
             alt=""
+            onClick={(e) => e.stopPropagation()}
             className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
           />
-          <button
-            type="button"
-            onClick={() => setLightbox(null)}
-            className="absolute right-5 top-5 rounded-full bg-white/15 p-2 text-white transition hover:bg-white/25"
-          >
-            <XIcon size={20} />
-          </button>
+          <div className="absolute right-5 top-5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                downloadImage(lightbox.url, lightbox.name);
+              }}
+              title="ดาวน์โหลดรูป"
+              className="rounded-full bg-white/15 p-2 text-white transition hover:bg-white/25"
+            >
+              <DownloadIcon />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLightbox(null)}
+              title="ปิด"
+              className="rounded-full bg-white/15 p-2 text-white transition hover:bg-white/25"
+            >
+              <XIcon size={20} />
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -445,6 +464,40 @@ function ShareIcon() {
       <circle cx="6" cy="12" r="3" />
       <circle cx="18" cy="19" r="3" />
       <path d="m8.59 13.51 6.83 3.98M15.41 6.51 8.59 10.49" />
+    </svg>
+  );
+}
+
+/** storage path "{uid}/{uuid}.ext" → a friendly download filename */
+function fileName(path: string) {
+  const base = path.split("/").pop() || "image";
+  const ext = base.includes(".") ? base.split(".").pop() : "png";
+  return `note-image-${base.slice(0, 8)}.${ext}`;
+}
+
+/** Fetch the (signed) image and save it, rather than opening it in a tab. */
+async function downloadImage(url: string, name: string) {
+  try {
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objectUrl);
+  } catch {
+    window.open(url, "_blank");
+  }
+}
+
+function DownloadIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="M7 10l5 5 5-5M12 15V3" />
     </svg>
   );
 }
