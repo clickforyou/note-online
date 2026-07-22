@@ -30,6 +30,15 @@ export interface ShareRecipient {
   email: string;
 }
 
+/** One of my notes that I've shared out, plus who I shared it with. */
+export interface SharedOutNote {
+  note: Note;
+  /** emails of everyone this note is shared with */
+  recipients: string[];
+  /** most recent time it was shared */
+  shared_at: string;
+}
+
 export interface ColorSpec {
   key: NoteColor;
   /** Card background */

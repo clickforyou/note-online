@@ -10,6 +10,7 @@ export default function NoteCard({
   readOnly = false,
   ownerEmail,
   variant = "card",
+  shareCount = 0,
   onExpand,
   onShare,
   onSave,
@@ -28,6 +29,8 @@ export default function NoteCard({
   ownerEmail?: string;
   /** "card" = compact grid tile · "detail" = enlarged view inside a modal */
   variant?: "card" | "detail";
+  /** how many people this (owned) note is shared with — shows a status chip */
+  shareCount?: number;
   /** open this note in the enlarged modal (card variant only) */
   onExpand?: (note: Note) => void;
   /** open the share dialog for this note (owner only) */
@@ -213,6 +216,19 @@ export default function NoteCard({
           className="mb-3 self-start text-xs font-medium text-slate-500 transition hover:text-slate-800"
         >
           {expanded ? "ย่อลง" : "ดูเพิ่มเติม"}
+        </button>
+      )}
+
+      {/* Shared-out status — owner only, tap to manage recipients */}
+      {!readOnly && shareCount > 0 && (
+        <button
+          type="button"
+          onClick={() => onShare?.(note)}
+          title="จัดการการแชร์"
+          className="mb-3 inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-700 transition hover:bg-sky-200"
+        >
+          <ShareIcon />
+          แชร์อยู่ · {shareCount} คน
         </button>
       )}
 

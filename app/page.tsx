@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Note, SharedNote } from "@/lib/types";
+import type { Note, SharedNote, SharedOutNote } from "@/lib/types";
 import NoteBoard from "@/components/NoteBoard";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,13 @@ type ShareRow = {
   created_at: string;
   note: Note | null;
   owner: { email: string } | null;
+};
+
+type OutShareRow = {
+  note_id: string;
+  created_at: string;
+  note: Note | null;
+  recipient: { email: string } | null;
 };
 
 export default async function Home() {
@@ -47,10 +54,39 @@ export default async function Home() {
       shared_at: r.created_at,
     }));
 
+  // Notes I have shared out — so I can see what I shared and with whom.
+  const { data: outRows } = await supabase
+    .from("note_shares")
+    .select(
+      "note_id, created_at, note:notes(*), recipient:profiles!note_shares_shared_with_fkey(email)",
+    )
+    .eq("owner_id", user.id)
+    .order("created_at", { ascending: false });
+
+  const shareCounts: Record<string, number> = {};
+  const outByNote = new Map<string, SharedOutNote>();
+  for (const r of (outRows as OutShareRow[] | null) ?? []) {
+    if (!r.note) continue;
+    shareCounts[r.note_id] = (shareCounts[r.note_id] ?? 0) + 1;
+    const existing = outByNote.get(r.note_id);
+    if (existing) {
+      if (r.recipient?.email) existing.recipients.push(r.recipient.email);
+    } else {
+      outByNote.set(r.note_id, {
+        note: r.note,
+        recipients: r.recipient?.email ? [r.recipient.email] : [],
+        shared_at: r.created_at,
+      });
+    }
+  }
+  const sharedByMe: SharedOutNote[] = [...outByNote.values()];
+
   return (
     <NoteBoard
       initialNotes={(notes as Note[]) ?? []}
       sharedWithMe={sharedWithMe}
+      sharedByMe={sharedByMe}
+      shareCounts={shareCounts}
       email={user.email ?? ""}
       userId={user.id}
     />

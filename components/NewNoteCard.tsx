@@ -89,13 +89,19 @@ export default function NewNoteCard({
 
   return (
     <div
-      className="flex flex-col rounded-[20px] border border-dashed p-4"
+      className="flex flex-col rounded-[22px] border p-4 sm:p-5"
       style={{
         backgroundColor: spec.card,
         borderColor: spec.border,
-        boxShadow: "0 1px 3px rgba(15,23,42,0.05)",
+        boxShadow:
+          "0 10px 30px -12px rgba(15,23,42,0.22), 0 2px 6px rgba(15,23,42,0.06)",
       }}
     >
+      <div className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+        <PlusIcon />
+        เพิ่มงานใหม่
+      </div>
+
       <textarea
         ref={taRef}
         value={content}
@@ -199,6 +205,14 @@ export default function NewNoteCard({
         </button>
       </div>
     </div>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
   );
 }
 
