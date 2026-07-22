@@ -15,6 +15,21 @@ export interface Note {
   updated_at: string;
 }
 
+/** A note that was shared with the current user (read-only), plus who shared it. */
+export interface SharedNote {
+  note: Note;
+  /** email of the person who shared it */
+  owner_email: string;
+  permission: "view";
+  shared_at: string;
+}
+
+/** A recipient a note is currently shared with (owner's view). */
+export interface ShareRecipient {
+  id: string;
+  email: string;
+}
+
 export interface ColorSpec {
   key: NoteColor;
   /** Card background */

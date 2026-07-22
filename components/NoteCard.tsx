@@ -7,6 +7,11 @@ import ColorDots from "./ColorDots";
 
 export default function NoteCard({
   note,
+  readOnly = false,
+  ownerEmail,
+  variant = "card",
+  onExpand,
+  onShare,
   onSave,
   onDelete,
   onTogglePin,
@@ -17,13 +22,23 @@ export default function NoteCard({
   signImages,
 }: {
   note: Note;
-  onSave: (id: string, content: string, color: NoteColor) => Promise<void>;
-  onDelete: (id: string) => void;
-  onTogglePin: (id: string, pinned: boolean) => Promise<void>;
-  onToggleDone: (id: string, done: boolean) => Promise<void>;
-  onSetDue: (id: string, due: string | null) => Promise<void>;
-  onAddImages: (note: Note, files: File[]) => Promise<void>;
-  onRemoveImage: (note: Note, path: string) => Promise<void>;
+  /** shared-with-me notes render read-only (edits blocked by RLS anyway) */
+  readOnly?: boolean;
+  /** email of the person who shared this note (shown when readOnly) */
+  ownerEmail?: string;
+  /** "card" = compact grid tile · "detail" = enlarged view inside a modal */
+  variant?: "card" | "detail";
+  /** open this note in the enlarged modal (card variant only) */
+  onExpand?: (note: Note) => void;
+  /** open the share dialog for this note (owner only) */
+  onShare?: (note: Note) => void;
+  onSave?: (id: string, content: string, color: NoteColor) => Promise<void>;
+  onDelete?: (id: string) => void;
+  onTogglePin?: (id: string, pinned: boolean) => Promise<void>;
+  onToggleDone?: (id: string, done: boolean) => Promise<void>;
+  onSetDue?: (id: string, due: string | null) => Promise<void>;
+  onAddImages?: (note: Note, files: File[]) => Promise<void>;
+  onRemoveImage?: (note: Note, path: string) => Promise<void>;
   signImages: (paths: string[]) => Promise<Record<string, string>>;
 }) {
   const [content, setContent] = useState(note.content);
@@ -39,8 +54,10 @@ export default function NoteCard({
   const dateRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const isDetail = variant === "detail";
   const COLLAPSED = 176;
   const EXPANDED_MAX = 640;
+  const DETAIL_MAX = 900;
 
   useEffect(() => {
     setContent(note.content);
@@ -66,7 +83,7 @@ export default function NoteCard({
   }, [imagesKey]);
 
   async function handleFiles(list: FileList | null) {
-    if (!list || list.length === 0) return;
+    if (!list || list.length === 0 || !onAddImages) return;
     setUploading(true);
     await onAddImages(note, Array.from(list));
     setUploading(false);
@@ -78,17 +95,24 @@ export default function NoteCard({
     if (!el) return;
     el.style.height = "auto";
     const full = el.scrollHeight;
+    // In the detail modal the note is always fully expanded — no "see more".
+    if (isDetail) {
+      setOverflowing(false);
+      el.style.height = `${Math.min(full, DETAIL_MAX)}px`;
+      el.style.overflowY = full > DETAIL_MAX ? "auto" : "hidden";
+      return;
+    }
     setOverflowing(full > COLLAPSED + 12);
     const cap = expanded ? EXPANDED_MAX : COLLAPSED;
     el.style.height = `${Math.min(full, cap)}px`;
     el.style.overflowY = expanded && full > cap ? "auto" : "hidden";
-  }, [content, expanded]);
+  }, [content, expanded, isDetail]);
 
   const spec = colorSpec(color);
-  const dirty = content !== note.content || color !== note.color;
+  const dirty = !readOnly && (content !== note.content || color !== note.color);
 
   async function handleSave() {
-    if (!dirty || saving) return;
+    if (!dirty || saving || !onSave) return;
     setSaving(true);
     await onSave(note.id, content, color);
     setSaving(false);
@@ -111,9 +135,13 @@ export default function NoteCard({
     else el.focus();
   }
 
+  const showMeta = readOnly ? note.done || Boolean(note.due_date) : true;
+
   return (
     <div
-      className="group relative flex flex-col rounded-[20px] border p-4 transition-shadow duration-200"
+      className={`group relative flex flex-col rounded-[20px] border transition-shadow duration-200 ${
+        isDetail ? "p-5 sm:p-6" : "p-4"
+      }`}
       style={{
         backgroundColor: spec.card,
         borderColor: spec.border,
@@ -122,32 +150,51 @@ export default function NoteCard({
           : "0 1px 3px rgba(15,23,42,0.06)",
       }}
     >
-      {/* Pin — subtle by default, amber when active */}
-      <button
-        type="button"
-        onClick={() => onTogglePin(note.id, !note.pinned)}
-        title={note.pinned ? "เลิกปักหมุด" : "ปักหมุด"}
-        className={`absolute right-2.5 top-2.5 z-10 rounded-full p-1.5 transition ${
-          note.pinned
-            ? "bg-amber-400 text-white shadow-sm"
-            : "text-slate-400 hover:bg-black/10 hover:text-slate-600"
-        }`}
-      >
-        <PinIcon filled={note.pinned} />
-      </button>
+      {/* Pin — owner only */}
+      {!readOnly && (
+        <button
+          type="button"
+          onClick={() => onTogglePin?.(note.id, !note.pinned)}
+          title={note.pinned ? "เลิกปักหมุด" : "ปักหมุด"}
+          className={`absolute right-2.5 top-2.5 z-10 rounded-full p-1.5 transition ${
+            note.pinned
+              ? "bg-amber-400 text-white shadow-sm"
+              : "text-slate-400 hover:bg-black/10 hover:text-slate-600"
+          }`}
+        >
+          <PinIcon filled={note.pinned} />
+        </button>
+      )}
+
+      {/* Shared-from badge — recipient only */}
+      {readOnly && ownerEmail && (
+        <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+          <ShareIcon />
+          <span className="truncate">แชร์จาก {ownerEmail}</span>
+          <span className="ml-auto shrink-0 rounded-full bg-black/5 px-2 py-0.5 text-[10px] text-slate-500">
+            ดูอย่างเดียว
+          </span>
+        </div>
+      )}
 
       {/* Content */}
-      <div className="relative mb-3 pr-6">
+      <div className={`relative mb-3 ${readOnly ? "" : "pr-6"}`}>
         <textarea
           ref={taRef}
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          onFocus={() => setExpanded(true)}
+          onFocus={() => !readOnly && setExpanded(true)}
+          readOnly={readOnly}
           rows={2}
-          className={`min-h-14 w-full resize-none bg-transparent text-[15px] leading-relaxed break-words outline-none placeholder:text-slate-400 ${
+          autoFocus={isDetail && !readOnly}
+          className={`min-h-14 w-full resize-none bg-transparent leading-relaxed break-words outline-none placeholder:text-slate-400 ${
+            isDetail ? "text-base" : "text-[15px]"
+          } ${
+            readOnly ? "cursor-default" : ""
+          } ${
             note.done ? "text-slate-400 line-through decoration-slate-400" : "text-slate-800"
           }`}
-          placeholder="เขียนงาน..."
+          placeholder={readOnly ? "" : "เขียนงาน..."}
         />
         {!expanded && overflowing && (
           <div
@@ -185,93 +232,136 @@ export default function NoteCard({
               ) : (
                 <div className="h-full w-full animate-pulse rounded-lg bg-black/5" />
               )}
-              <button
-                type="button"
-                onClick={() => onRemoveImage(note, path)}
-                title="ลบรูป"
-                className="absolute right-1 top-1 rounded-full bg-slate-900/60 p-0.5 text-white opacity-0 transition group-hover/img:opacity-100"
-              >
-                <XIcon size={12} />
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveImage?.(note, path)}
+                  title="ลบรูป"
+                  className="absolute right-1 top-1 rounded-full bg-slate-900/60 p-0.5 text-white opacity-0 transition group-hover/img:opacity-100"
+                >
+                  <XIcon size={12} />
+                </button>
+              )}
             </div>
           ))}
         </div>
       )}
 
       {/* Meta: done + due date */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onToggleDone(note.id, !note.done)}
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
-            note.done
-              ? "bg-emerald-500/15 text-emerald-700"
-              : "text-slate-600 hover:bg-black/5"
-          }`}
-        >
-          <CheckboxIcon checked={note.done} />
-          {note.done ? "เสร็จแล้ว" : "เสร็จ"}
-        </button>
-
-        <div className="ml-auto flex items-center">
-          <button
-            type="button"
-            onClick={openDatePicker}
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
-              note.due_date
-                ? "bg-black/5 text-slate-700"
-                : "text-slate-500 hover:bg-black/5"
-            }`}
-          >
-            <CalendarMiniIcon />
-            {note.due_date ? formatDueShort(note.due_date) : "กำหนดวัน"}
-          </button>
-          {note.due_date && (
+      {showMeta && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {readOnly ? (
+            note.done && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                <CheckboxIcon checked /> เสร็จแล้ว
+              </span>
+            )
+          ) : (
             <button
               type="button"
-              onClick={() => onSetDue(note.id, null)}
-              title="ล้างวันที่"
-              className="ml-0.5 rounded-full p-1 text-slate-400 transition hover:bg-black/5 hover:text-slate-600"
+              onClick={() => onToggleDone?.(note.id, !note.done)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                note.done
+                  ? "bg-emerald-500/15 text-emerald-700"
+                  : "text-slate-600 hover:bg-black/5"
+              }`}
             >
-              <XIcon size={12} />
+              <CheckboxIcon checked={note.done} />
+              {note.done ? "เสร็จแล้ว" : "เสร็จ"}
             </button>
           )}
-          <input
-            ref={dateRef}
-            type="date"
-            value={note.due_date ?? ""}
-            onChange={(e) => onSetDue(note.id, e.target.value || null)}
-            tabIndex={-1}
-            aria-hidden
-            className="pointer-events-none absolute h-0 w-0 opacity-0"
-          />
+
+          {readOnly ? (
+            note.due_date && (
+              <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-black/5 px-2.5 py-1 text-xs font-medium text-slate-700">
+                <CalendarMiniIcon />
+                {formatDueShort(note.due_date)}
+              </span>
+            )
+          ) : (
+            <div className="ml-auto flex items-center">
+              <button
+                type="button"
+                onClick={openDatePicker}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                  note.due_date
+                    ? "bg-black/5 text-slate-700"
+                    : "text-slate-500 hover:bg-black/5"
+                }`}
+              >
+                <CalendarMiniIcon />
+                {note.due_date ? formatDueShort(note.due_date) : "กำหนดวัน"}
+              </button>
+              {note.due_date && (
+                <button
+                  type="button"
+                  onClick={() => onSetDue?.(note.id, null)}
+                  title="ล้างวันที่"
+                  className="ml-0.5 rounded-full p-1 text-slate-400 transition hover:bg-black/5 hover:text-slate-600"
+                >
+                  <XIcon size={12} />
+                </button>
+              )}
+              <input
+                ref={dateRef}
+                type="date"
+                value={note.due_date ?? ""}
+                onChange={(e) => onSetDue?.(note.id, e.target.value || null)}
+                tabIndex={-1}
+                aria-hidden
+                className="pointer-events-none absolute h-0 w-0 opacity-0"
+              />
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       <div className="h-px bg-black/5" />
 
       {/* Footer: colors + actions */}
       <div className="mt-3 flex items-center justify-between gap-2">
-        <ColorDots value={color} onChange={setColor} />
+        {readOnly ? <span /> : <ColorDots value={color} onChange={setColor} />}
 
         <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            disabled={uploading}
-            title="แนบรูป"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-slate-700 disabled:opacity-50"
-          >
-            {uploading ? <SpinnerIcon /> : <ImageIcon />}
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            multiple
-            onChange={(e) => handleFiles(e.target.files)}
-            className="hidden"
-          />
+          {!readOnly && (
+            <>
+              <button
+                type="button"
+                onClick={() => onShare?.(note)}
+                title="แชร์งาน"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-sky-600"
+              >
+                <ShareIcon />
+              </button>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                disabled={uploading}
+                title="แนบรูป"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-slate-700 disabled:opacity-50"
+              >
+                {uploading ? <SpinnerIcon /> : <ImageIcon />}
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                multiple
+                onChange={(e) => handleFiles(e.target.files)}
+                className="hidden"
+              />
+            </>
+          )}
+          {!isDetail && onExpand && (
+            <button
+              type="button"
+              onClick={() => onExpand(note)}
+              title="ขยายเต็ม"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-slate-700"
+            >
+              <ExpandIcon />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopy}
@@ -280,14 +370,16 @@ export default function NoteCard({
           >
             {copied ? <CheckIcon /> : <CopyIcon />}
           </button>
-          <button
-            type="button"
-            onClick={() => onDelete(note.id)}
-            title="ลบงาน"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-rose-600"
-          >
-            <XIcon />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => onDelete?.(note.id)}
+              title="ลบงาน"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-rose-600"
+            >
+              <XIcon />
+            </button>
+          )}
         </div>
       </div>
 
@@ -327,6 +419,25 @@ export default function NoteCard({
         </div>
       )}
     </div>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.59 13.51 6.83 3.98M15.41 6.51 8.59 10.49" />
+    </svg>
+  );
+}
+
+function ExpandIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+    </svg>
   );
 }
 

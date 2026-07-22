@@ -14,6 +14,7 @@ type Handlers = {
   onAddImages: (note: Note, files: File[]) => Promise<void>;
   onRemoveImage: (note: Note, path: string) => Promise<void>;
   signImages: (paths: string[]) => Promise<Record<string, string>>;
+  onExpand?: (note: Note) => void;
 };
 
 function pad(n: number) {

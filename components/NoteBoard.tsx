@@ -1,25 +1,33 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { COLORS, type Note, type NoteColor } from "@/lib/types";
+import {
+  COLORS,
+  type Note,
+  type NoteColor,
+  type SharedNote,
+} from "@/lib/types";
 import NewNoteCard from "./NewNoteCard";
 import NoteCard from "./NoteCard";
 import CalendarView from "./CalendarView";
 import ConfirmDialog from "./ConfirmDialog";
+import ShareDialog from "./ShareDialog";
 import Toaster, { type ToastItem, type ToastType } from "./Toast";
 
-type View = "list" | "calendar";
+type View = "list" | "calendar" | "shared";
 
 const BUCKET = "note-images";
 
 export default function NoteBoard({
   initialNotes,
+  sharedWithMe = [],
   email,
   userId,
 }: {
   initialNotes: Note[];
+  sharedWithMe?: SharedNote[];
   email: string;
   userId: string;
 }) {
@@ -30,6 +38,8 @@ export default function NoteBoard({
   const [query, setQuery] = useState("");
   const [colorFilter, setColorFilter] = useState<NoteColor | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [shareTarget, setShareTarget] = useState<Note | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastId = useRef(0);
 
@@ -63,6 +73,20 @@ export default function NoteBoard({
       return true;
     });
   }, [notes, query, colorFilter]);
+
+  const filteredShared = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return sharedWithMe.filter((s) => {
+      if (colorFilter && s.note.color !== colorFilter) return false;
+      if (
+        q &&
+        !s.note.content.toLowerCase().includes(q) &&
+        !s.owner_email.toLowerCase().includes(q)
+      )
+        return false;
+      return true;
+    });
+  }, [sharedWithMe, query, colorFilter]);
 
   async function createNote(
     content: string,
@@ -206,6 +230,8 @@ export default function NoteBoard({
     <div key={n.id} className="mb-4 break-inside-avoid">
       <NoteCard
         note={n}
+        onExpand={openExpand}
+        onShare={setShareTarget}
         onSave={saveNote}
         onDelete={setPendingDelete}
         onTogglePin={togglePin}
@@ -217,6 +243,41 @@ export default function NoteBoard({
       />
     </div>
   );
+
+  const renderShared = (s: SharedNote) => (
+    <div key={s.note.id} className="mb-4 break-inside-avoid">
+      <NoteCard
+        note={s.note}
+        readOnly
+        ownerEmail={s.owner_email}
+        onExpand={openExpand}
+        signImages={signImages}
+      />
+    </div>
+  );
+
+  function openExpand(n: Note) {
+    setExpandedId(n.id);
+  }
+
+  // Keep the modal in sync with live state (own notes update after edits).
+  const expandedOwn = expandedId
+    ? notes.find((n) => n.id === expandedId) ?? null
+    : null;
+  const expandedShared =
+    expandedId && !expandedOwn
+      ? sharedWithMe.find((s) => s.note.id === expandedId) ?? null
+      : null;
+
+  // Close the enlarged note on Escape.
+  useEffect(() => {
+    if (!expandedId) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setExpandedId(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expandedId]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -245,6 +306,20 @@ export default function NoteBoard({
           >
             <CalIcon />
             <span className="hidden min-[420px]:inline">ปฏิทิน</span>
+          </button>
+          <button
+            onClick={() => setView("shared")}
+            className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-2 transition hover:bg-sky-50 sm:px-3 ${
+              view === "shared" ? "bg-sky-50" : ""
+            }`}
+          >
+            <ShareIcon />
+            <span className="hidden min-[420px]:inline">แชร์กับฉัน</span>
+            {sharedWithMe.length > 0 && (
+              <span className="ml-0.5 rounded-full bg-sky-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                {sharedWithMe.length}
+              </span>
+            )}
           </button>
           <button
             onClick={signOut}
@@ -342,9 +417,10 @@ export default function NoteBoard({
             </p>
           )}
         </>
-      ) : (
+      ) : view === "calendar" ? (
         <CalendarView
           notes={filteredNotes}
+          onExpand={openExpand}
           onSave={saveNote}
           onDelete={setPendingDelete}
           onTogglePin={togglePin}
@@ -354,6 +430,31 @@ export default function NoteBoard({
           onRemoveImage={removeImage}
           signImages={signImages}
         />
+      ) : (
+        <section>
+          {sharedWithMe.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-16 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-500">
+                <ShareIcon />
+              </span>
+              <p className="text-sm font-medium text-slate-600">
+                ยังไม่มีใครแชร์งานให้คุณ
+              </p>
+              <p className="text-xs text-slate-400">
+                เมื่อมีคนแชร์งานให้ งานเหล่านั้นจะมาโผล่ที่นี่ (ดูอย่างเดียว)
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className={MASONRY}>{filteredShared.map(renderShared)}</div>
+              {filteredShared.length === 0 && filtering && (
+                <p className="py-10 text-center text-sm text-slate-400">
+                  ไม่พบงานที่ตรงกับเงื่อนไข
+                </p>
+              )}
+            </>
+          )}
+        </section>
       )}
 
       <ConfirmDialog
@@ -366,6 +467,62 @@ export default function NoteBoard({
         onCancel={() => setPendingDelete(null)}
       />
 
+      {shareTarget && (
+        <ShareDialog
+          note={shareTarget}
+          userId={userId}
+          onClose={() => setShareTarget(null)}
+          showToast={showToast}
+        />
+      )}
+
+      {(expandedOwn || expandedShared) && (
+        <div className="fixed inset-0 z-40 overflow-y-auto">
+          <div
+            className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px] animate-[fadeIn_120ms_ease-out]"
+            onClick={() => setExpandedId(null)}
+          />
+          <div className="relative flex min-h-full items-start justify-center p-4 sm:p-8">
+            <div className="relative w-full max-w-2xl animate-[popIn_140ms_ease-out]">
+              <button
+                type="button"
+                onClick={() => setExpandedId(null)}
+                title="ปิด"
+                className="absolute -right-1 -top-1 z-10 rounded-full bg-white p-2 text-slate-500 shadow-lg transition hover:text-slate-800 sm:-right-3 sm:-top-3"
+              >
+                <CloseIcon />
+              </button>
+              {expandedOwn ? (
+                <NoteCard
+                  note={expandedOwn}
+                  variant="detail"
+                  onShare={setShareTarget}
+                  onSave={saveNote}
+                  onDelete={(id) => {
+                    setExpandedId(null);
+                    setPendingDelete(id);
+                  }}
+                  onTogglePin={togglePin}
+                  onToggleDone={toggleDone}
+                  onSetDue={setDue}
+                  onAddImages={addImages}
+                  onRemoveImage={removeImage}
+                  signImages={signImages}
+                />
+              ) : expandedShared ? (
+                <NoteCard
+                  note={expandedShared.note}
+                  variant="detail"
+                  readOnly
+                  ownerEmail={expandedShared.owner_email}
+                  signImages={signImages}
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+
       <Toaster items={toasts} onDismiss={dismissToast} />
     </div>
   );
@@ -376,6 +533,23 @@ function NoteIcon() {
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z" />
       <path d="M15 3v6h6" />
+    </svg>
+  );
+}
+function ShareIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.59 13.51 6.83 3.98M15.41 6.51 8.59 10.49" />
+    </svg>
+  );
+}
+function CloseIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M18 6 6 18M6 6l12 12" />
     </svg>
   );
 }
