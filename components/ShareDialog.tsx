@@ -26,8 +26,9 @@ export default function ShareDialog({
   const supabase = createClient();
   const [email, setEmail] = useState("");
   const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [selected, setSelected] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
-  const [adding, setAdding] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [suggestions, setSuggestions] = useState<Profile[]>([]);
   const [activeIdx, setActiveIdx] = useState(-1);
 
@@ -38,34 +39,6 @@ export default function ShareDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-
-  // Live autocomplete: suggest matching members from the profiles directory.
-  const recipientIds = recipients.map((r) => r.id).join(",");
-  useEffect(() => {
-    const q = email.trim().toLowerCase();
-    if (!q) {
-      setSuggestions([]);
-      setActiveIdx(-1);
-      return;
-    }
-    let active = true;
-    const timer = setTimeout(async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("id, email")
-        .ilike("email", `%${q}%`)
-        .limit(8);
-      if (!active) return;
-      const taken = new Set([userId, ...recipientIds.split(",").filter(Boolean)]);
-      setSuggestions(((data as Profile[] | null) ?? []).filter((p) => !taken.has(p.id)));
-      setActiveIdx(-1);
-    }, 180);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, recipientIds]);
 
   async function loadRecipients() {
     const { data } = await supabase
@@ -92,56 +65,83 @@ export default function ShareDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function shareWithProfile(profile: Profile) {
-    if (adding) return;
+  // Live autocomplete — suggest members, excluding anyone already shared
+  // with or already picked (so you can't share twice).
+  const takenIds = [
+    ...recipients.map((r) => r.id),
+    ...selected.map((s) => s.id),
+  ].join(",");
+  useEffect(() => {
+    const q = email.trim().toLowerCase();
+    if (!q) {
+      setSuggestions([]);
+      setActiveIdx(-1);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("id, email")
+        .ilike("email", `%${q}%`)
+        .limit(8);
+      if (!active) return;
+      const taken = new Set([userId, ...takenIds.split(",").filter(Boolean)]);
+      setSuggestions(
+        ((data as Profile[] | null) ?? []).filter((p) => !taken.has(p.id)),
+      );
+      setActiveIdx(-1);
+    }, 180);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [email, takenIds]);
+
+  // ---- Staged selection (pick first, share later) ----
+  function addToSelection(profile: Profile) {
     if (profile.id === userId) {
       showToast("แชร์ให้ตัวเองไม่ได้", "error");
       return;
     }
     if (recipients.some((r) => r.id === profile.id)) {
-      showToast("แชร์ให้คนนี้อยู่แล้ว", "error");
+      showToast(`${profile.email} ถูกแชร์ไปแล้ว`, "error");
       return;
     }
-    setAdding(true);
-    const { error } = await supabase.from("note_shares").insert({
-      note_id: note.id,
-      owner_id: userId,
-      shared_with: profile.id,
-    });
-    if (error) {
-      showToast("แชร์ไม่สำเร็จ: " + error.message, "error");
-    } else {
-      setEmail("");
-      setSuggestions([]);
-      showToast(`แชร์ให้ ${profile.email} แล้ว`, "success");
-      await loadRecipients();
+    if (selected.some((s) => s.id === profile.id)) {
+      showToast("เลือกคนนี้ไว้แล้ว", "error");
+      return;
     }
-    setAdding(false);
+    setSelected((prev) => [...prev, profile]);
+    setEmail("");
+    setSuggestions([]);
+    setActiveIdx(-1);
   }
 
-  async function addRecipient(e: React.FormEvent) {
+  function removeFromSelection(id: string) {
+    setSelected((prev) => prev.filter((p) => p.id !== id));
+  }
+
+  async function pickFromInput(e: React.FormEvent) {
     e.preventDefault();
-    if (adding) return;
-    // If a suggestion is highlighted, share with it directly.
+    // Highlighted suggestion wins.
     if (activeIdx >= 0 && suggestions[activeIdx]) {
-      await shareWithProfile(suggestions[activeIdx]);
+      addToSelection(suggestions[activeIdx]);
       return;
     }
     const target = email.trim().toLowerCase();
     if (!target) return;
-
-    // Resolve the typed email → user id via the profiles directory.
     const { data: profile } = await supabase
       .from("profiles")
       .select("id, email")
       .ilike("email", target)
       .maybeSingle();
-
     if (!profile) {
       showToast("ไม่พบผู้ใช้ที่ใช้อีเมลนี้ (ต้องเป็นสมาชิกก่อน)", "error");
       return;
     }
-    await shareWithProfile(profile as Profile);
+    addToSelection(profile as Profile);
   }
 
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -153,6 +153,43 @@ export default function ShareDialog({
       e.preventDefault();
       setActiveIdx((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
     }
+  }
+
+  // ---- Commit: actually create the shares (batch) ----
+  async function commitShare() {
+    if (sharing || selected.length === 0) return;
+    // Guard against duplicates one more time before inserting.
+    const fresh = selected.filter(
+      (s) => !recipients.some((r) => r.id === s.id),
+    );
+    if (fresh.length === 0) {
+      showToast("ทุกคนที่เลือกถูกแชร์ไปแล้ว", "error");
+      setSelected([]);
+      return;
+    }
+    setSharing(true);
+    const { error } = await supabase.from("note_shares").insert(
+      fresh.map((p) => ({
+        note_id: note.id,
+        owner_id: userId,
+        shared_with: p.id,
+      })),
+    );
+    if (error) {
+      showToast("แชร์ไม่สำเร็จ: " + error.message, "error");
+    } else {
+      showToast(
+        fresh.length === 1
+          ? `แชร์ให้ ${fresh[0].email} แล้ว`
+          : `แชร์ให้ ${fresh.length} คนแล้ว`,
+        "success",
+      );
+      setSelected([]);
+      setEmail("");
+      setSuggestions([]);
+      await loadRecipients();
+    }
+    setSharing(false);
   }
 
   async function removeRecipient(shareId: string, who: string) {
@@ -198,9 +235,9 @@ export default function ShareDialog({
           </button>
         </div>
 
-        {/* Add by email — with live suggestions from the members directory */}
-        <form onSubmit={addRecipient} className="mt-5 flex gap-2">
-          <div className="relative flex-1">
+        {/* Pick members — suggestions from the directory, add to a list first */}
+        <form onSubmit={pickFromInput} className="mt-5">
+          <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
               <MailIcon />
             </span>
@@ -209,7 +246,7 @@ export default function ShareDialog({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onKeyDown={onInputKeyDown}
-              placeholder="พิมพ์อีเมลหรือชื่อสมาชิก..."
+              placeholder="พิมพ์อีเมลหรือชื่อสมาชิก แล้วเลือก..."
               autoComplete="off"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-400/25"
             />
@@ -220,7 +257,7 @@ export default function ShareDialog({
                     <button
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => shareWithProfile(p)}
+                      onClick={() => addToSelection(p)}
                       onMouseEnter={() => setActiveIdx(i)}
                       className={`flex w-full items-center gap-2 px-2.5 py-2 text-left transition ${
                         i === activeIdx ? "bg-sky-50" : "hover:bg-slate-50"
@@ -233,7 +270,7 @@ export default function ShareDialog({
                         {highlight(p.email, email.trim())}
                       </span>
                       <span className="shrink-0 text-[11px] font-medium text-sky-600">
-                        แชร์
+                        เลือก
                       </span>
                     </button>
                   </li>
@@ -241,16 +278,45 @@ export default function ShareDialog({
               </ul>
             )}
           </div>
-          <button
-            type="submit"
-            disabled={adding}
-            className="shrink-0 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-          >
-            {adding ? "..." : "แชร์"}
-          </button>
         </form>
+
+        {/* Staged selection chips */}
+        {selected.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {selected.map((p) => (
+              <span
+                key={p.id}
+                className="inline-flex items-center gap-1 rounded-full bg-sky-100 py-1 pl-2.5 pr-1 text-xs font-medium text-sky-700"
+              >
+                {p.email}
+                <button
+                  type="button"
+                  onClick={() => removeFromSelection(p.id)}
+                  title="เอาออก"
+                  className="rounded-full p-0.5 text-sky-500 transition hover:bg-sky-200 hover:text-sky-800"
+                >
+                  <XIcon size={13} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={commitShare}
+          disabled={sharing || selected.length === 0}
+          className="mt-3 w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40"
+        >
+          {sharing
+            ? "กำลังแชร์..."
+            : selected.length > 0
+              ? `แชร์ให้ ${selected.length} คน`
+              : "แชร์"}
+        </button>
+
         <p className="mt-2 text-xs text-slate-400">
-          ผู้ที่ถูกแชร์จะเห็นงานนี้แบบอ่านอย่างเดียว (แก้ไขไม่ได้)
+          เลือกได้หลายคน กด “แชร์” ครั้งเดียว · ผู้ที่ถูกแชร์เห็นแบบอ่านอย่างเดียว
         </p>
 
         {/* Current recipients */}
