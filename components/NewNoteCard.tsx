@@ -123,6 +123,8 @@ export default function NewNoteCard({
                 <img
                   src={urls[path]}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full rounded-lg object-cover ring-1 ring-black/5"
                 />
               ) : (

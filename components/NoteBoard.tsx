@@ -54,6 +54,40 @@ function pad(n: number) {
   return n < 10 ? `0${n}` : `${n}`;
 }
 
+/**
+ * Downscale + re-encode an image in the browser before upload so we store a
+ * web-sized file (fast to fetch) instead of the original multi-MB photo.
+ * Animated GIFs and already-small files are left untouched.
+ */
+async function compressImage(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const MAX = 1600;
+    let { width, height } = bitmap;
+    if (width > MAX || height > MAX) {
+      const scale = MAX / Math.max(width, height);
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+    const blob = await new Promise<Blob | null>((res) =>
+      canvas.toBlob(res, "image/webp", 0.82),
+    );
+    if (!blob || blob.size >= file.size) return file; // keep original if no win
+    const name = file.name.replace(/\.[^.]+$/, "") + ".webp";
+    return new File([blob], name, { type: "image/webp" });
+  } catch {
+    return file;
+  }
+}
+
 function sortList(list: Note[], sort: Sort, pinnedFirst: boolean) {
   const dir = sort.dir === "asc" ? 1 : -1;
   const sorted = [...list].sort((a, b) => {
@@ -132,6 +166,8 @@ export default function NoteBoard({
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastId = useRef(0);
+  // Cache signed URLs by path so we never re-sign the same image.
+  const urlCacheRef = useRef<Record<string, string>>({});
 
   // Remember the chosen layout (grid density / list) across sessions.
   useEffect(() => {
@@ -354,8 +390,9 @@ export default function NoteBoard({
   // ---- Image storage (private bucket + signed URLs) ----
   async function uploadFiles(files: File[]): Promise<string[]> {
     const paths: string[] = [];
-    for (const file of files) {
-      const ext = (file.name.split(".").pop() || "png").toLowerCase();
+    for (const raw of files) {
+      const file = await compressImage(raw);
+      const ext = (file.type.split("/")[1] || "png").toLowerCase();
       const path = `${userId}/${crypto.randomUUID()}.${ext}`;
       const { error } = await supabase.storage
         .from(BUCKET)
@@ -371,13 +408,18 @@ export default function NoteBoard({
 
   async function signImages(paths: string[]): Promise<Record<string, string>> {
     if (paths.length === 0) return {};
-    const { data } = await supabase.storage
-      .from(BUCKET)
-      .createSignedUrls(paths, 60 * 60 * 8);
+    const cache = urlCacheRef.current;
+    const missing = paths.filter((p) => p && !cache[p]);
+    if (missing.length > 0) {
+      const { data } = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrls(missing, 60 * 60 * 8);
+      data?.forEach((d) => {
+        if (d.path && d.signedUrl) cache[d.path] = d.signedUrl;
+      });
+    }
     const map: Record<string, string> = {};
-    data?.forEach((d) => {
-      if (d.path && d.signedUrl) map[d.path] = d.signedUrl;
-    });
+    for (const p of paths) if (cache[p]) map[p] = cache[p];
     return map;
   }
 

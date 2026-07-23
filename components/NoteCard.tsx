@@ -329,6 +329,8 @@ export default function NoteCard({
                 <img
                   src={urls[path]}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                   onClick={() =>
                     setLightbox({ url: urls[path], name: fileName(path) })
                   }
