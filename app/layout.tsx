@@ -25,15 +25,15 @@ export default function RootLayout({
       className={`${notoSansThai.variable} h-full`}
       suppressHydrationWarning
     >
-      <head>
+      <body className="min-h-full antialiased">
         {/* Apply the saved/system theme before paint to avoid a flash. */}
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('note-theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
           }}
         />
-      </head>
-      <body className="min-h-full antialiased">{children}</body>
+        {children}
+      </body>
     </html>
   );
 }

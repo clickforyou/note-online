@@ -15,6 +15,7 @@ import {
 } from "@/lib/types";
 import NewNoteCard from "./NewNoteCard";
 import NoteCard from "./NoteCard";
+import NoteList from "./NoteList";
 import CalendarView from "./CalendarView";
 import ConfirmDialog from "./ConfirmDialog";
 import ShareDialog from "./ShareDialog";
@@ -107,7 +108,7 @@ export default function NoteBoard({
   const [notes, setNotes] = useState<Note[]>(initialNotes);
   const [section, setSection] = useState<Section>("all");
   const [sort, setSort] = useState<Sort>({ key: "updated", dir: "desc" });
-  const [density, setDensity] = useState<"comfortable" | "compact">(
+  const [layout, setLayout] = useState<"comfortable" | "compact" | "list">(
     "comfortable",
   );
   const [query, setQuery] = useState("");
@@ -120,6 +121,7 @@ export default function NoteBoard({
   const [tagManagerOpen, setTagManagerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [storageBytes, setStorageBytes] = useState<number | null>(null);
+  const [seenShares, setSeenShares] = useState<Set<string>>(new Set());
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [shareTarget, setShareTarget] = useState<Note | null>(null);
@@ -131,14 +133,15 @@ export default function NoteBoard({
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastId = useRef(0);
 
-  // Remember the chosen density across sessions.
+  // Remember the chosen layout (grid density / list) across sessions.
   useEffect(() => {
-    const saved = localStorage.getItem("note-density");
-    if (saved === "compact" || saved === "comfortable") setDensity(saved);
+    const saved = localStorage.getItem("note-layout");
+    if (saved === "compact" || saved === "comfortable" || saved === "list")
+      setLayout(saved);
   }, []);
   useEffect(() => {
-    localStorage.setItem("note-density", density);
-  }, [density]);
+    localStorage.setItem("note-layout", layout);
+  }, [layout]);
 
   // Sidebar collapse — default collapsed; only expand if the user chose so.
   useEffect(() => {
@@ -172,11 +175,16 @@ export default function NoteBoard({
     });
   }
 
-  // Sync theme state with the class the pre-paint script already applied.
+  // Restore theme from storage on mount (authoritative — not reliant on the
+  // pre-paint script), so a refresh keeps the chosen theme.
   useEffect(() => {
-    setTheme(
-      document.documentElement.classList.contains("dark") ? "dark" : "light",
-    );
+    const saved = localStorage.getItem("note-theme");
+    const isDark =
+      saved === "dark" ||
+      (!saved &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.classList.toggle("dark", isDark);
+    setTheme(isDark ? "dark" : "light");
   }, []);
   function toggleTheme() {
     setTheme((prev) => {
@@ -185,6 +193,25 @@ export default function NoteBoard({
       localStorage.setItem("note-theme", next);
       return next;
     });
+  }
+
+  // Notifications = shares I haven't looked at yet (cleared on open).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("note-seen-shares");
+      if (raw) setSeenShares(new Set(JSON.parse(raw) as string[]));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const unseenShares = sharedWithMe.filter(
+    (s) => !seenShares.has(s.note.id),
+  ).length;
+  function openSharedAndClear() {
+    const ids = sharedWithMe.map((s) => s.note.id);
+    setSeenShares(new Set(ids));
+    localStorage.setItem("note-seen-shares", JSON.stringify(ids));
+    selectSection("shared");
   }
 
   function showToast(message: string, type: ToastType = "error") {
@@ -637,7 +664,8 @@ export default function NoteBoard({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const compact = density === "compact";
+  const compact = layout === "compact";
+  const isList = layout === "list";
   const MASONRY = compact
     ? "gap-3 columns-1 sm:columns-2 xl:columns-3 2xl:columns-4"
     : "gap-4 sm:columns-2 xl:columns-3";
@@ -782,8 +810,8 @@ export default function NoteBoard({
           onOpenNav={() => setNavOpen(true)}
           theme={theme}
           onToggleTheme={toggleTheme}
-          notifCount={sharedWithMe.length}
-          onNotif={() => selectSection("shared")}
+          notifCount={unseenShares}
+          onNotif={openSharedAndClear}
         />
 
         <main className="flex-1 overflow-y-auto">
@@ -876,10 +904,10 @@ export default function NoteBoard({
                   )}
                   <div className="flex items-center rounded-xl bg-slate-100 p-0.5 dark:bg-slate-800">
                     <button
-                      onClick={() => setDensity("comfortable")}
-                      title="สบายตา (กล่องใหญ่)"
+                      onClick={() => setLayout("comfortable")}
+                      title="การ์ดใหญ่"
                       className={`rounded-lg p-1.5 transition ${
-                        !compact
+                        layout === "comfortable"
                           ? "bg-white text-slate-800 shadow-sm dark:bg-slate-700 dark:text-slate-100"
                           : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
                       }`}
@@ -887,15 +915,26 @@ export default function NoteBoard({
                       <ComfortIcon />
                     </button>
                     <button
-                      onClick={() => setDensity("compact")}
-                      title="กะทัดรัด (กล่องเล็ก เห็นเยอะ)"
+                      onClick={() => setLayout("compact")}
+                      title="การ์ดเล็ก (เห็นเยอะ)"
                       className={`rounded-lg p-1.5 transition ${
-                        compact
+                        layout === "compact"
                           ? "bg-white text-slate-800 shadow-sm dark:bg-slate-700 dark:text-slate-100"
                           : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
                       }`}
                     >
                       <CompactIcon />
+                    </button>
+                    <button
+                      onClick={() => setLayout("list")}
+                      title="รายการ (ตาราง)"
+                      className={`rounded-lg p-1.5 transition ${
+                        layout === "list"
+                          ? "bg-white text-slate-800 shadow-sm dark:bg-slate-700 dark:text-slate-100"
+                          : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+                      }`}
+                    >
+                      <ListIcon />
                     </button>
                   </div>
                 </div>
@@ -1008,6 +1047,20 @@ export default function NoteBoard({
                 )}
                 {visibleNotes.length === 0 ? (
                   <EmptyState icon={<NoteIcon />} {...emptyText()} />
+                ) : isList ? (
+                  <NoteList
+                    notes={visibleNotes}
+                    allTags={tags}
+                    noteTags={noteTags}
+                    onExpand={openExpand}
+                    onToggleFavorite={toggleFavorite}
+                    onToggleDone={toggleDone}
+                    onShare={setShareTarget}
+                    onArchive={archiveNote}
+                    onTrash={trashNote}
+                    onRestore={restoreNote}
+                    onDeleteForever={setPendingDelete}
+                  />
                 ) : (
                   <div className={MASONRY}>{visibleNotes.map(renderNote)}</div>
                 )}
@@ -1255,6 +1308,13 @@ function InboxIcon() {
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M22 12h-6l-2 3h-4l-2-3H2" />
       <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+    </svg>
+  );
+}
+function ListIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
     </svg>
   );
 }

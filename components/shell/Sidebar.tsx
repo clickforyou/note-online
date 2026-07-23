@@ -101,7 +101,7 @@ export default function Sidebar({
         }`}
       >
         <span
-          className={`relative ${active ? "text-indigo-600 dark:text-indigo-400" : "text-slate-400 dark:text-slate-500"}`}
+          className={`relative shrink-0 ${active ? "text-indigo-600 dark:text-indigo-400" : "text-slate-400 dark:text-slate-500"}`}
         >
           {item.icon}
           {mini && count > 0 && (
@@ -112,15 +112,17 @@ export default function Sidebar({
         </span>
         {!mini && (
           <>
-            <span className="flex-1 text-left">{item.label}</span>
+            <span className="flex-1 truncate whitespace-nowrap text-left">
+              {item.label}
+            </span>
             {count > 0 &&
               (badge ? (
-                <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 px-1.5 text-[10px] font-semibold leading-none text-white">
                   {count}
                 </span>
               ) : (
                 <span
-                  className={`text-xs ${active ? "text-indigo-500" : "text-slate-400"}`}
+                  className={`shrink-0 text-xs ${active ? "text-indigo-500" : "text-slate-400"}`}
                 >
                   {count}
                 </span>
@@ -174,7 +176,7 @@ export default function Sidebar({
 
         {/* Nav (scrolls) */}
         <nav
-          className={`flex-1 space-y-1 overflow-y-auto overflow-x-hidden pb-4 ${mini ? "px-2" : "px-3"}`}
+          className={`no-scrollbar flex-1 space-y-1 overflow-y-auto overflow-x-hidden pb-4 ${mini ? "px-2" : "px-3"}`}
         >
           {MAIN.map((item) => (
             <Item key={item.key} item={item} count={counts[item.key]} />
@@ -241,12 +243,12 @@ export default function Sidebar({
                     />
                     {!mini && (
                       <>
-                        <span className="min-w-0 flex-1 truncate text-left">
+                        <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
                           {t.name}
                         </span>
                         {(tagCounts[t.id] ?? 0) > 0 && (
                           <span
-                            className={`text-xs ${active ? "text-indigo-500" : "text-slate-400"}`}
+                            className={`shrink-0 text-xs ${active ? "text-indigo-500" : "text-slate-400"}`}
                           >
                             {tagCounts[t.id]}
                           </span>
