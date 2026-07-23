@@ -11,9 +11,46 @@ export interface Note {
   due_date: string | null;
   /** storage paths in the note-images bucket */
   images: string[];
+  /** starred by the owner (Favorites view) */
+  favorite: boolean;
+  /** moved to the Archive */
+  archived: boolean;
+  /** ISO timestamp when soft-deleted (in Trash); null = live note */
+  deleted_at: string | null;
   created_at: string;
   updated_at: string;
 }
+
+/** Palette keys a tag can use (see migration 006 check constraint). */
+export type TagColor =
+  | "blue"
+  | "green"
+  | "amber"
+  | "purple"
+  | "pink"
+  | "rose"
+  | "cyan"
+  | "slate";
+
+export interface Tag {
+  id: string;
+  user_id: string;
+  name: string;
+  color: TagColor;
+  created_at: string;
+}
+
+/** Tailwind-ish swatches for tag dots/chips, keyed by TagColor. */
+export const TAG_COLORS: Record<TagColor, { dot: string; chip: string; text: string }> = {
+  blue: { dot: "#3B82F6", chip: "#DBEAFE", text: "#1D4ED8" },
+  green: { dot: "#22C55E", chip: "#DCFCE7", text: "#15803D" },
+  amber: { dot: "#F59E0B", chip: "#FEF3C7", text: "#B45309" },
+  purple: { dot: "#A855F7", chip: "#F3E8FF", text: "#7E22CE" },
+  pink: { dot: "#EC4899", chip: "#FCE7F3", text: "#BE185D" },
+  rose: { dot: "#F43F5E", chip: "#FFE4E6", text: "#BE123C" },
+  cyan: { dot: "#06B6D4", chip: "#CFFAFE", text: "#0E7490" },
+  slate: { dot: "#64748B", chip: "#E2E8F0", text: "#334155" },
+};
 
 /** A note that was shared with the current user (read-only), plus who shared it. */
 export interface SharedNote {
