@@ -1,20 +1,37 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { colorSpec, type Note, type NoteColor } from "@/lib/types";
+import {
+  colorSpec,
+  TAG_COLORS,
+  type Note,
+  type NoteColor,
+  type Tag,
+} from "@/lib/types";
 import { formatThaiDateTime, formatDueShort } from "@/lib/date";
 import ColorDots from "./ColorDots";
+import TagPicker from "./TagPicker";
 
 export default function NoteCard({
   note,
   readOnly = false,
   ownerEmail,
   variant = "card",
+  compact = false,
+  trashMode = false,
   shareCount = 0,
+  allTags = [],
+  noteTagIds = [],
+  onToggleTag,
+  onCreateTag,
   onExpand,
   onShare,
   onSave,
-  onDelete,
+  onToggleFavorite,
+  onArchive,
+  onTrash,
+  onRestore,
+  onDeleteForever,
   onTogglePin,
   onToggleDone,
   onSetDue,
@@ -29,14 +46,28 @@ export default function NoteCard({
   ownerEmail?: string;
   /** "card" = compact grid tile · "detail" = enlarged view inside a modal */
   variant?: "card" | "detail";
+  /** denser layout: smaller padding/text, shorter preview — fits many notes */
+  compact?: boolean;
+  /** note is in Trash: content locked, footer shows restore / delete-forever */
+  trashMode?: boolean;
   /** how many people this (owned) note is shared with — shows a status chip */
   shareCount?: number;
+  /** the owner's full tag list (for the picker) */
+  allTags?: Tag[];
+  /** tag ids currently on this note */
+  noteTagIds?: string[];
+  onToggleTag?: (noteId: string, tagId: string, on: boolean) => void;
+  onCreateTag?: (name: string) => Promise<Tag | null>;
   /** open this note in the enlarged modal (card variant only) */
   onExpand?: (note: Note) => void;
   /** open the share dialog for this note (owner only) */
   onShare?: (note: Note) => void;
   onSave?: (id: string, content: string, color: NoteColor) => Promise<void>;
-  onDelete?: (id: string) => void;
+  onToggleFavorite?: (id: string, favorite: boolean) => void;
+  onArchive?: (note: Note) => void;
+  onTrash?: (id: string) => void;
+  onRestore?: (id: string) => void;
+  onDeleteForever?: (id: string) => void;
   onTogglePin?: (id: string, pinned: boolean) => Promise<void>;
   onToggleDone?: (id: string, done: boolean) => Promise<void>;
   onSetDue?: (id: string, due: string | null) => Promise<void>;
@@ -60,7 +91,9 @@ export default function NoteCard({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const isDetail = variant === "detail";
-  const COLLAPSED = 176;
+  const editable = !readOnly && !trashMode;
+  const locked = !editable;
+  const COLLAPSED = compact ? 104 : 176;
   const EXPANDED_MAX = 640;
   const DETAIL_MAX = 900;
 
@@ -114,7 +147,7 @@ export default function NoteCard({
   }, [content, expanded, isDetail]);
 
   const spec = colorSpec(color);
-  const dirty = !readOnly && (content !== note.content || color !== note.color);
+  const dirty = editable && (content !== note.content || color !== note.color);
 
   async function handleSave() {
     if (!dirty || saving || !onSave) return;
@@ -140,12 +173,12 @@ export default function NoteCard({
     else el.focus();
   }
 
-  const showMeta = readOnly ? note.done || Boolean(note.due_date) : true;
+  const showMeta = locked ? note.done || Boolean(note.due_date) : true;
 
   return (
     <div
-      className={`group relative flex flex-col rounded-[20px] border transition-shadow duration-200 ${
-        isDetail ? "p-5 sm:p-6" : "p-4"
+      className={`group relative flex flex-col border transition-shadow duration-200 ${
+        isDetail ? "rounded-[20px] p-5 sm:p-6" : compact ? "rounded-2xl p-2.5" : "rounded-[20px] p-4"
       }`}
       style={{
         backgroundColor: spec.card,
@@ -156,7 +189,7 @@ export default function NoteCard({
       }}
     >
       {/* Pin — owner only */}
-      {!readOnly && (
+      {editable && (
         <button
           type="button"
           onClick={() => onTogglePin?.(note.id, !note.pinned)}
@@ -182,24 +215,30 @@ export default function NoteCard({
         </div>
       )}
 
+      {/* Trash badge */}
+      {trashMode && (
+        <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-medium text-rose-500">
+          <TrashIcon />
+          อยู่ในถังขยะ
+        </div>
+      )}
+
       {/* Content */}
-      <div className={`relative mb-3 ${readOnly ? "" : "pr-6"}`}>
+      <div className={`relative mb-3 ${locked ? "" : "pr-6"}`}>
         <textarea
           ref={taRef}
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          onFocus={() => !readOnly && setExpanded(true)}
-          readOnly={readOnly}
+          onFocus={() => !locked && setExpanded(true)}
+          readOnly={locked}
           rows={2}
-          autoFocus={isDetail && !readOnly}
+          autoFocus={isDetail && editable}
           className={`min-h-14 w-full resize-none bg-transparent leading-relaxed break-words outline-none placeholder:text-slate-400 ${
-            isDetail ? "text-base" : "text-[15px]"
-          } ${
-            readOnly ? "cursor-default" : ""
-          } ${
+            isDetail ? "text-base" : compact ? "text-[13px]" : "text-[15px]"
+          } ${locked ? "cursor-default" : ""} ${
             note.done ? "text-slate-400 line-through decoration-slate-400" : "text-slate-800"
           }`}
-          placeholder={readOnly ? "" : "เขียนงาน..."}
+          placeholder={locked ? "" : "เขียนงาน..."}
         />
         {!expanded && overflowing && (
           <div
@@ -222,7 +261,7 @@ export default function NoteCard({
       )}
 
       {/* Shared-out status — owner only, tap to manage recipients */}
-      {!readOnly && shareCount > 0 && (
+      {editable && shareCount > 0 && (
         <button
           type="button"
           onClick={() => onShare?.(note)}
@@ -232,6 +271,52 @@ export default function NoteCard({
           <ShareIcon />
           แชร์อยู่ · {shareCount} คน
         </button>
+      )}
+
+      {/* Tags */}
+      {(noteTagIds.length > 0 || (editable && onToggleTag)) && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          {allTags
+            .filter((t) => noteTagIds.includes(t.id))
+            .map((t) => {
+              const c = TAG_COLORS[t.color];
+              return (
+                <span
+                  key={t.id}
+                  className="inline-flex items-center gap-1.5 rounded-full py-0.5 pl-1.5 pr-2 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: c.chip,
+                    color: c.text,
+                    boxShadow: `inset 0 0 0 1px ${c.dot}55`,
+                  }}
+                >
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: c.dot }}
+                  />
+                  {t.name}
+                  {editable && onToggleTag && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleTag(note.id, t.id, false)}
+                      title="เอาแท็กออก"
+                      className="-mr-0.5 rounded-full p-0.5 opacity-60 transition hover:bg-black/10 hover:opacity-100"
+                    >
+                      <XIcon size={10} />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          {editable && onToggleTag && onCreateTag && (
+            <TagPicker
+              allTags={allTags}
+              selectedIds={noteTagIds}
+              onToggle={(tagId, on) => onToggleTag(note.id, tagId, on)}
+              onCreate={onCreateTag}
+            />
+          )}
+        </div>
       )}
 
       {/* Image attachments */}
@@ -252,7 +337,7 @@ export default function NoteCard({
               ) : (
                 <div className="h-full w-full animate-pulse rounded-lg bg-black/5" />
               )}
-              {!readOnly && (
+              {editable && (
                 <button
                   type="button"
                   onClick={() => onRemoveImage?.(note, path)}
@@ -270,7 +355,7 @@ export default function NoteCard({
       {/* Meta: done + due date */}
       {showMeta && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          {readOnly ? (
+          {locked ? (
             note.done && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-700">
                 <CheckboxIcon checked /> เสร็จแล้ว
@@ -291,7 +376,7 @@ export default function NoteCard({
             </button>
           )}
 
-          {readOnly ? (
+          {locked ? (
             note.due_date && (
               <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-black/5 px-2.5 py-1 text-xs font-medium text-slate-700">
                 <CalendarMiniIcon />
@@ -338,13 +423,33 @@ export default function NoteCard({
 
       <div className="h-px bg-black/5" />
 
-      {/* Footer: colors + actions */}
-      <div className="mt-3 flex items-center justify-between gap-2">
-        {readOnly ? <span /> : <ColorDots value={color} onChange={setColor} />}
+      {/* Footer: colors + actions — wraps so it never overflows a narrow card */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 ${
+          compact ? "mt-2" : "mt-3"
+        }`}
+      >
+        {editable ? (
+          <ColorDots value={color} onChange={setColor} compact={compact} />
+        ) : (
+          <span />
+        )}
 
         <div className="flex items-center gap-0.5">
-          {!readOnly && (
+          {editable && (
             <>
+              <button
+                type="button"
+                onClick={() => onToggleFavorite?.(note.id, !note.favorite)}
+                title={note.favorite ? "เอาออกจากรายการโปรด" : "เพิ่มในรายการโปรด"}
+                className={`rounded-lg p-1.5 transition hover:bg-black/5 ${
+                  note.favorite
+                    ? "text-amber-500"
+                    : "text-slate-400 hover:text-amber-500"
+                }`}
+              >
+                <StarIcon filled={note.favorite} />
+              </button>
               <button
                 type="button"
                 onClick={() => onShare?.(note)}
@@ -390,15 +495,49 @@ export default function NoteCard({
           >
             {copied ? <CheckIcon /> : <CopyIcon />}
           </button>
-          {!readOnly && (
-            <button
-              type="button"
-              onClick={() => onDelete?.(note.id)}
-              title="ลบงาน"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-rose-600"
-            >
-              <XIcon />
-            </button>
+
+          {/* Overflow menu — archive / move to trash */}
+          {editable && (
+            <details className="relative">
+              <summary className="flex cursor-pointer list-none items-center rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-slate-700">
+                <KebabIcon />
+              </summary>
+              <div className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                <MenuItem
+                  icon={<ArchiveIcon />}
+                  label={note.archived ? "เอาออกจากคลัง" : "เก็บถาวร"}
+                  onClick={() => onArchive?.(note)}
+                />
+                <MenuItem
+                  icon={<TrashIcon />}
+                  label="ลบ (ไปถังขยะ)"
+                  danger
+                  onClick={() => onTrash?.(note.id)}
+                />
+              </div>
+            </details>
+          )}
+
+          {/* Trash mode — restore / delete forever */}
+          {trashMode && (
+            <>
+              <button
+                type="button"
+                onClick={() => onRestore?.(note.id)}
+                title="กู้คืน"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-emerald-600"
+              >
+                <RestoreIcon />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDeleteForever?.(note.id)}
+                title="ลบถาวร"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-black/5 hover:text-rose-600"
+              >
+                <TrashIcon />
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -414,9 +553,11 @@ export default function NoteCard({
         </button>
       )}
 
-      <p className="mt-3 text-[11px] text-slate-500/90">
-        แก้ไข {formatThaiDateTime(note.updated_at)}
-      </p>
+      {!compact && (
+        <p className="mt-3 text-[11px] text-slate-500/90">
+          แก้ไข {formatThaiDateTime(note.updated_at)}
+        </p>
+      )}
 
       {lightbox && (
         <div
@@ -454,6 +595,34 @@ export default function NoteCard({
         </div>
       )}
     </div>
+  );
+}
+
+function MenuItem({
+  icon,
+  label,
+  danger = false,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  danger?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        (e.currentTarget.closest("details") as HTMLDetailsElement).open = false;
+        onClick();
+      }}
+      className={`flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-slate-700 ${
+        danger ? "text-rose-600 dark:text-rose-400" : "text-slate-700 dark:text-slate-200"
+      }`}
+    >
+      <span className={danger ? "text-rose-500" : "text-slate-400"}>{icon}</span>
+      {label}
+    </button>
   );
 }
 
@@ -498,6 +667,51 @@ function DownloadIcon() {
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
       <path d="M7 10l5 5 5-5M12 15V3" />
+    </svg>
+  );
+}
+
+function StarIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+    </svg>
+  );
+}
+
+function KebabIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+      <circle cx="12" cy="5" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="12" cy="19" r="1.6" />
+    </svg>
+  );
+}
+
+function ArchiveIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="3" width="20" height="5" rx="1" />
+      <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
+  );
+}
+
+function RestoreIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 7v6h6" />
+      <path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
     </svg>
   );
 }

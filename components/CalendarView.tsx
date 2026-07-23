@@ -7,7 +7,9 @@ import NoteCard from "./NoteCard";
 
 type Handlers = {
   onSave: (id: string, content: string, color: NoteColor) => Promise<void>;
-  onDelete: (id: string) => void;
+  onToggleFavorite: (id: string, favorite: boolean) => void;
+  onArchive: (note: Note) => void;
+  onTrash: (id: string) => void;
   onTogglePin: (id: string, pinned: boolean) => Promise<void>;
   onToggleDone: (id: string, done: boolean) => Promise<void>;
   onSetDue: (id: string, due: string | null) => Promise<void>;
@@ -75,28 +77,28 @@ export default function CalendarView({
   return (
     <div className="space-y-6">
       {/* Calendar card */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-3 shadow-sm sm:p-7">
+      <div className="rounded-3xl border border-slate-200 bg-white p-3 shadow-sm sm:p-7 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-6 flex items-center justify-between">
           <button
             onClick={() => shiftMonth(-1)}
-            className="rounded-lg p-2 text-sky-500 transition hover:bg-sky-50"
+            className="rounded-lg p-2 text-sky-500 transition hover:bg-sky-50 dark:hover:bg-slate-800"
             aria-label="เดือนก่อนหน้า"
           >
             <ChevronLeft />
           </button>
-          <div className="text-lg font-bold text-slate-700">
+          <div className="text-lg font-bold text-slate-700 dark:text-slate-100">
             {formatThaiMonthYear(firstOfMonth)}
           </div>
           <button
             onClick={() => shiftMonth(1)}
-            className="rounded-lg p-2 text-sky-500 transition hover:bg-sky-50"
+            className="rounded-lg p-2 text-sky-500 transition hover:bg-sky-50 dark:hover:bg-slate-800"
             aria-label="เดือนถัดไป"
           >
             <ChevronRight />
           </button>
         </div>
 
-        <div className="mb-2 grid grid-cols-7 text-center text-xs font-medium text-slate-400 sm:text-sm">
+        <div className="mb-2 grid grid-cols-7 text-center text-xs font-medium text-slate-400 sm:text-sm dark:text-slate-500">
           {THAI_WEEKDAYS.map((w) => (
             <div key={w} className="py-1">
               {w}
@@ -118,13 +120,16 @@ export default function CalendarView({
             let cls = "";
             if (isToday)
               cls =
-                "border-2 border-blue-400 bg-blue-50/60 hover:bg-blue-50";
+                "border-2 border-blue-400 bg-blue-50/60 hover:bg-blue-50 dark:bg-blue-500/10 dark:hover:bg-blue-500/20";
             else if (isSelected)
-              cls = "border-2 border-slate-300 bg-white";
+              cls =
+                "border-2 border-slate-300 bg-white dark:border-slate-500 dark:bg-slate-800";
             else if (s)
               cls =
-                "border border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm";
-            else cls = "border border-transparent hover:bg-slate-50";
+                "border border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-600";
+            else
+              cls =
+                "border border-transparent hover:bg-slate-50 dark:hover:bg-slate-800";
 
             return (
               <button
@@ -135,10 +140,10 @@ export default function CalendarView({
                 <span
                   className={`text-xs font-semibold sm:text-sm ${
                     isToday
-                      ? "text-blue-600"
+                      ? "text-blue-600 dark:text-blue-400"
                       : s
-                        ? "text-slate-700"
-                        : "text-slate-300"
+                        ? "text-slate-700 dark:text-slate-200"
+                        : "text-slate-300 dark:text-slate-600"
                   }`}
                 >
                   {day}
@@ -162,16 +167,16 @@ export default function CalendarView({
 
       {/* Selected day's tasks */}
       <div>
-        <h2 className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-600">
+        <h2 className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
           งานวันที่ {formatThaiDateFull(new Date(selected + "T00:00:00"))}
-          <span className="font-normal text-slate-400">
+          <span className="font-normal text-slate-400 dark:text-slate-500">
             {selectedStats
               ? `${selectedStats.done}/${selectedStats.total} เสร็จ`
               : "ไม่มีงาน"}
           </span>
         </h2>
         {selectedNotes.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 bg-white/50 p-8 text-center text-sm text-slate-400">
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-white/50 p-8 text-center text-sm text-slate-400 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-500">
             ยังไม่มีงานในวันนี้ — เพิ่มงานแล้วกำหนดวันที่นี้ได้ในหน้ารายวัน
           </div>
         ) : (

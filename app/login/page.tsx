@@ -74,21 +74,28 @@ export default function LoginPage() {
       <div className="w-full max-w-[400px] animate-[popIn_220ms_ease-out]">
         {/* Brand */}
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400 text-white shadow-lg shadow-amber-400/30">
-            <NoteIcon />
-          </div>
-          <h1 className="text-2xl font-bold text-slate-800">สมุดโน้ต</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo-icon.png"
+            alt="MindKeep"
+            width={56}
+            height={56}
+            className="mb-3 h-14 w-14 rounded-2xl object-cover shadow-lg shadow-indigo-500/25"
+          />
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            MindKeep
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             จดงาน จัดระเบียบทุกอย่างในที่เดียว
           </p>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="rounded-[24px] border border-slate-200/80 bg-white/90 p-6 shadow-xl shadow-slate-900/5 backdrop-blur-sm sm:p-7"
+          className="rounded-[24px] border border-slate-200/80 bg-white/90 p-6 shadow-xl shadow-slate-900/5 backdrop-blur-sm sm:p-7 dark:border-slate-800 dark:bg-slate-900/90"
         >
           {/* Segmented toggle */}
-          <div className="mb-6 grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 text-sm font-medium">
+          <div className="mb-6 grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 text-sm font-medium dark:bg-slate-800">
             {(["signin", "signup"] as const).map((m) => (
               <button
                 key={m}
@@ -96,8 +103,8 @@ export default function LoginPage() {
                 onClick={() => switchMode(m)}
                 className={`rounded-xl py-2.5 transition ${
                   mode === m
-                    ? "bg-white text-slate-800 shadow-sm"
-                    : "text-slate-500 hover:text-slate-700"
+                    ? "bg-white text-slate-800 shadow-sm dark:bg-slate-700 dark:text-slate-100"
+                    : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
                 }`}
               >
                 {m === "signin" ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}
@@ -182,7 +189,7 @@ export default function LoginPage() {
 }
 
 const inputCls =
-  "w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-400/25";
+  "w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-400/25 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800";
 
 function Field({
   label,
@@ -195,7 +202,7 @@ function Field({
 }) {
   return (
     <div className="mb-4">
-      <label className="mb-1.5 block text-sm font-medium text-slate-600">
+      <label className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-300">
         {label}
       </label>
       <div className="relative">
@@ -219,14 +226,6 @@ function mapError(msg: string): string {
   return msg;
 }
 
-function NoteIcon() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z" />
-      <path d="M15 3v6h6" />
-    </svg>
-  );
-}
 function MailIcon() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

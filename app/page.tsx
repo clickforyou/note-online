@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Note, SharedNote, SharedOutNote } from "@/lib/types";
+import type { Note, SharedNote, SharedOutNote, Tag } from "@/lib/types";
 import NoteBoard from "@/components/NoteBoard";
 
 export const dynamic = "force-dynamic";
@@ -81,12 +81,30 @@ export default async function Home() {
   }
   const sharedByMe: SharedOutNote[] = [...outByNote.values()];
 
+  // Tags + which notes carry which tag.
+  const { data: tags } = await supabase
+    .from("tags")
+    .select("*")
+    .order("created_at", { ascending: true });
+
+  const { data: noteTagRows } = await supabase
+    .from("note_tags")
+    .select("note_id, tag_id");
+
+  const noteTags: Record<string, string[]> = {};
+  for (const r of (noteTagRows as { note_id: string; tag_id: string }[] | null) ??
+    []) {
+    (noteTags[r.note_id] ??= []).push(r.tag_id);
+  }
+
   return (
     <NoteBoard
       initialNotes={(notes as Note[]) ?? []}
       sharedWithMe={sharedWithMe}
       sharedByMe={sharedByMe}
       shareCounts={shareCounts}
+      initialTags={(tags as Tag[]) ?? []}
+      initialNoteTags={noteTags}
       email={user.email ?? ""}
       userId={user.id}
     />

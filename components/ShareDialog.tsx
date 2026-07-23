@@ -215,20 +215,22 @@ export default function ShareDialog({
         className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] animate-[fadeIn_120ms_ease-out]"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl animate-[popIn_140ms_ease-out]">
+      <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl animate-[popIn_140ms_ease-out] dark:bg-slate-900">
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-600">
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400">
             <ShareIcon />
           </span>
           <div className="min-w-0">
-            <h3 className="text-base font-semibold text-slate-800">
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
               แชร์งานนี้
             </h3>
-            <p className="mt-0.5 truncate text-sm text-slate-500">{preview}</p>
+            <p className="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">
+              {preview}
+            </p>
           </div>
           <button
             onClick={onClose}
-            className="ml-auto rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+            className="ml-auto rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             title="ปิด"
           >
             <XIcon />
@@ -248,10 +250,10 @@ export default function ShareDialog({
               onKeyDown={onInputKeyDown}
               placeholder="พิมพ์อีเมลหรือชื่อสมาชิก แล้วเลือก..."
               autoComplete="off"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-400/25"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-400/25 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
             />
             {suggestions.length > 0 && (
-              <ul className="absolute left-0 right-0 top-full z-10 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+              <ul className="absolute left-0 right-0 top-full z-10 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-800">
                 {suggestions.map((p, i) => (
                   <li key={p.id}>
                     <button
@@ -260,13 +262,13 @@ export default function ShareDialog({
                       onClick={() => addToSelection(p)}
                       onMouseEnter={() => setActiveIdx(i)}
                       className={`flex w-full items-center gap-2 px-2.5 py-2 text-left transition ${
-                        i === activeIdx ? "bg-sky-50" : "hover:bg-slate-50"
+                        i === activeIdx ? "bg-sky-50" : "hover:bg-slate-50 dark:hover:bg-slate-800"
                       }`}
                     >
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[10px] font-semibold uppercase text-sky-700">
                         {p.email.slice(0, 2)}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">
                         {highlight(p.email, email.trim())}
                       </span>
                       <span className="shrink-0 text-[11px] font-medium text-sky-600">
@@ -337,12 +339,12 @@ export default function ShareDialog({
               {recipients.map((r) => (
                 <li
                   key={r.shareId}
-                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 transition hover:bg-slate-50"
+                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold uppercase text-sky-700">
                     {r.email.slice(0, 2)}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
+                  <span className="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">
                     {r.email}
                   </span>
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
