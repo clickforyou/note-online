@@ -11,7 +11,7 @@ const notoSansThai = Noto_Sans_Thai({
 export const metadata: Metadata = {
   title: "MindKeep",
   description: "MindKeep — จดโน้ต จัดระเบียบงาน แชร์ทีม ในที่เดียว",
-  icons: { icon: "/logo-icon.png", apple: "/logo-icon.png" },
+  // Favicon / touch icon are auto-generated from app/icon.png & app/apple-icon.png
 };
 
 export default function RootLayout({
